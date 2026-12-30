@@ -1372,6 +1372,52 @@ test('pMapIterable - incorrect input type: nullish', t => {
 	t.throws(() => pMapIterable(undefined, async () => {}), {message: 'Expected `input` to be either an `Iterable` or `AsyncIterable`, got (undefined)'});
 });
 
+test('pMap - falls back to sync iteration for a null async iterator method', async t => {
+	const input = [1, 2];
+	input[Symbol.asyncIterator] = null;
+
+	t.deepEqual(await collectAsyncIterable(input), [1, 2]);
+	t.deepEqual(await pMap(input, value => value * 10), [10, 20]);
+});
+
+test('pMapSettled - falls back to sync iteration for a null async iterator method', async t => {
+	const input = [1, 2];
+	input[Symbol.asyncIterator] = null;
+
+	t.deepEqual(await pMapSettled(input, value => value * 10), [
+		{status: 'fulfilled', value: 10},
+		{status: 'fulfilled', value: 20},
+	]);
+});
+
+test('pMapIterable - falls back to sync iteration with the original receiver', async t => {
+	const input = {
+		values: [1, 2],
+		[Symbol.asyncIterator]: null,
+		* [Symbol.iterator]() {
+			yield * this.values;
+		},
+	};
+
+	t.deepEqual(await collectAsyncIterable(input), [1, 2]);
+	t.deepEqual(await collectAsyncIterable(pMapIterable(input, value => value * 10)), [10, 20]);
+});
+
+test('does not fall back for a non-nullish non-callable async iterator method', async t => {
+	let syncCalled = false;
+	const input = {
+		[Symbol.asyncIterator]: false,
+		* [Symbol.iterator]() {
+			syncCalled = true;
+			yield 1;
+		},
+	};
+
+	await t.throwsAsync(pMap(input, value => value), {instanceOf: TypeError});
+	await t.throwsAsync(collectAsyncIterable(pMapIterable(input, value => value)), {instanceOf: TypeError});
+	t.false(syncCalled);
+});
+
 test('prefers the async iterator when the input has both, like `for await`', async t => {
 	const input = {
 		[Symbol.iterator]() {

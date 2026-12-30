@@ -608,7 +608,8 @@ function getKeyedEntries(input) {
 
 // Take the async iterator when the input has both, like `for await` does.
 function getIterator(iterable) {
-	return iterable[Symbol.asyncIterator] === undefined ? iterable[Symbol.iterator]() : iterable[Symbol.asyncIterator]();
+	const iteratorMethod = iterable[Symbol.asyncIterator] ?? iterable[Symbol.iterator];
+	return Reflect.apply(iteratorMethod, iterable, []);
 }
 
 // Close the source so it can release its resources, like `for await` does.
